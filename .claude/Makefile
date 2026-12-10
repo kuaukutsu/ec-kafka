@@ -6,7 +6,7 @@ CLAUDE_NAME ?= claude_$(PROJECT_NAME)
 claude: _claude_volume_create agent-vpn-check ## claude
 	docker build \
 	  --build-arg UID=$(USER) \
-	  --build-arg GO_VERSION=1.27 \
+	  --build-arg GO_VERSION=$(GO_VERSION) \
 	  --build-arg WORKDIR=/app \
 	  --target cli \
 	  -t "$(CLAUDE_IMAGE)" .claude

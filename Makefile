@@ -1,4 +1,4 @@
-GO_VERSION = "1.27.3"
+GO_VERSION = "1.27"
 GOLANGCI_LINT_VERSION = "v2.14.0"
 GOFUMPT_VERSION = "v0.11.0"
 GOBIN = "$$(pwd)/.bin"
@@ -26,7 +26,7 @@ help: ## Display this help screen
 ## App
 	
 goset:
-	asdf set golang $(GO_VERSION)
+	asdf set golang latest:$(GO_VERSION)
 
 lint: _golangci_lint_install ## golangci-lint
 	$(GOBIN)/golangci-lint run ./... --config=.golangci.yml --fix
