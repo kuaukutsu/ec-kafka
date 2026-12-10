@@ -1,4 +1,7 @@
+.PHONY: codex oherdr codex_backup codex_restore
+	
 CODEX_IMAGE ?= codex-cli:$(AGENT_PROJECT_ID)
+CODEX_NAME ?= codex_$(PROJECT_NAME)
 
 codex: _codex_volume_create agent-vpn-check ## codex
 	docker build \
@@ -11,47 +14,43 @@ codex: _codex_volume_create agent-vpn-check ## codex
 	docker run --init --rm -it \
 	  -u "$(USER)" \
 	  --network "container:$(AGENT_VPN_CONTAINER)" \
-	  --mount "type=bind,src=$(AGENT_VPN_RESOLV_CONF),dst=/etc/resolv.conf,readonly" \
-	  --name codex_gokafka \
-	  --env-file .codex/local.env \
-	  -v "codex_gokafka_data:/home/developer" \
+	  --mount "type=bind,src=$(AGENT_VPN_RESOLVE_CONF),dst=/etc/resolv.conf,readonly" \
+	  --name $(CODEX_NAME) \
+	  $(if $(wildcard .codex/local.env),--env-file .codex/local.env) \
+	  -v "$(CODEX_NAME)_data:/home/developer" \
 	  -v "$$(pwd):/app" \
 	  -w /app \
 	  "$(CODEX_IMAGE)" || rc=$$?; \
 	docker image rm -f "$(CODEX_IMAGE)" >/dev/null 2>&1 || true; \
 	exit $$rc
-	
-oherdr:
+
+oherdr: ## herdr agent=codex
 	HERDR_AGENT=codex docker exec -it \
       -u $(USER) \
       -w /app \
-      codex_gokafka \
+      $(CODEX_NAME) \
       codex
 
-codex_backup: _codex_store_create _codex_store_backup _codex_store_remove
+codex_backup:
+	mkdir -p .codex/backup
+	docker run --rm -u "$(USER)" \
+		-v "$(CODEX_NAME)_data:/data:ro" \
+		-v "$(CURDIR)/.codex/backup:/backup" \
+		-v "$(CURDIR)/.agents/backup.sh:/backup.sh:ro" \
+		alpine sh /backup.sh /backup/codex.tar.gz /data
 
-codex_restore: _codex_store_create _codex_store_restore _codex_store_remove
+codex_restore:
+	test -f .codex/backup/codex.tar.gz
+	docker run --rm -u "$(USER)" \
+		-v "$(CODEX_NAME)_data:/data" \
+		-v "$(CURDIR)/.codex/backup:/backup:ro" \
+		-v "$(CURDIR)/.agents/restore.sh:/restore.sh:ro" \
+		alpine sh /restore.sh /backup/codex.tar.gz /data
+
+# private
 
 _codex_volume_create:
-	docker volume create codex_gokafka_data
+	docker volume create $(CODEX_NAME)_data
 
 _codex_volume_remove:
-	docker volume rm -f codex_gokafka_data
-
-_codex_store_create:
-	docker run -u $(USER) -v codex_gokafka_data:/data --name codex_store alpine sh
-
-_codex_store_remove:
-	docker rm -f codex_store
-
-_codex_store_backup:
-	docker run --rm --volumes-from codex_store \
-		-u $(USER) \
-		-v "$$(pwd)/.codex/backup:/backup" \
-		alpine tar czvf /backup/codex.tar.gz data/
-
-_codex_store_restore:
-	docker run --rm --volumes-from codex_store \
-		-u $(USER) \
-		-v "$$(pwd)/.codex/backup:/backup" \
-		alpine sh -c "cd /data && rm -rf /data && tar xzvf /backup/codex.tar.gz --strip-components 1"
+	docker volume rm -f $(CODEX_NAME)_data
