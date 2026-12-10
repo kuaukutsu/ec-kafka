@@ -3,6 +3,7 @@ GOLANGCI_LINT_VERSION = "v2.14.0"
 GOFUMPT_VERSION = "v0.11.0"
 GOBIN = "$$(pwd)/.bin"
 USER = $$(id -u)
+PROJECT_NAME=gokafka
 ARGS = $(filter-out $@,$(MAKECMDGOALS))
 
 # https://marmelab.com/blog/2016/02/29/auto-documented-makefile.html
@@ -18,7 +19,7 @@ help: ## Display this help screen
 	
 ## AI
 
--include agent.mk
+-include .agents/agent.mk
 -include .claude/Makefile
 -include .codex/Makefile
 

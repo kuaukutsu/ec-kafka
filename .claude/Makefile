@@ -1,57 +1,56 @@
-CLAUDE_IMAGE ?= claude-cli:$(AGENT_PROJECT_ID)
+.PHONY: claude aherdr claude_backup claude_restore
 
-claude: _codex_volume_create agent-vpn-check ## codex
+CLAUDE_IMAGE ?= claude-cli:$(AGENT_PROJECT_ID)
+CLAUDE_NAME ?= claude_$(PROJECT_NAME)
+
+claude: _claude_volume_create agent-vpn-check ## claude
 	docker build \
 	  --build-arg UID=$(USER) \
 	  --build-arg GO_VERSION=1.27 \
 	  --build-arg WORKDIR=/app \
 	  --target cli \
-	  -t "$(CLAUDE_IMAGE)" .codex
+	  -t "$(CLAUDE_IMAGE)" .claude
 	@rc=0; \
 	docker run --init --rm -it \
 	  -u "$(USER)" \
 	  --network "container:$(AGENT_VPN_CONTAINER)" \
-	  --mount "type=bind,src=$(AGENT_VPN_RESOLV_CONF),dst=/etc/resolv.conf,readonly" \
-	  --name claude_gokafka \
-	  --env-file .codex/local.env \
-	  -v "claude_gokafka_data:/home/developer" \
+	  --mount "type=bind,src=$(AGENT_VPN_RESOLVE_CONF),dst=/etc/resolv.conf,readonly" \
+	  --name $(CLAUDE_NAME) \
+	  $(if $(wildcard .claude/local.env),--env-file .claude/local.env) \
+	  -v "$(CLAUDE_NAME)_data:/home/developer" \
 	  -v "$$(pwd):/app" \
 	  -w /app \
 	  "$(CLAUDE_IMAGE)" || rc=$$?; \
 	docker image rm -f "$(CLAUDE_IMAGE)" >/dev/null 2>&1 || true; \
 	exit $$rc
 
-aherdr:
+aherdr: ## herdr agent=claude
 	HERDR_AGENT=claude docker exec -it \
       -u $(USER) \
       -w /app \
-      claude_gokafka \
+      $(CLAUDE_NAME) \
       claude
 
-claude_backup: _claude_store_create _claude_store_backup _claude_store_remove
+claude_backup:
+	mkdir -p .claude/backup
+	docker run --rm -u "$(USER)" \
+		-v "$(CLAUDE_NAME)_data:/data:ro" \
+		-v "$(CURDIR)/.claude/backup:/backup" \
+		-v "$(CURDIR)/.agents/backup.sh:/backup.sh:ro" \
+		alpine sh /backup.sh /backup/claude.tar.gz /data
 
-claude_restore: _claude_store_create _claude_store_restore _claude_store_remove
+claude_restore:
+	test -f .claude/backup/claude.tar.gz
+	docker run --rm -u "$(USER)" \
+		-v "$(CLAUDE_NAME)_data:/data" \
+		-v "$(CURDIR)/.claude/backup:/backup:ro" \
+		-v "$(CURDIR)/.agents/restore.sh:/restore.sh:ro" \
+		alpine sh /restore.sh /backup/claude.tar.gz /data
+
+# private
 
 _claude_volume_create:
-	docker volume create claude_gokafka_data
+	docker volume create $(CLAUDE_NAME)_data
 
 _claude_volume_remove:
-	docker volume rm -f claude_gokafka_data
-
-_claude_store_create:
-	docker run -u $(USER) -v claude_gokafka_data:/data --name claude_store alpine sh
-
-_claude_store_remove:
-	docker rm -f claude_store
-
-_claude_store_backup:
-	docker run --rm --volumes-from claude_store \
-		-u $(USER) \
-		-v "$$(pwd)/.claude/backup:/backup" \
-		alpine tar czvf /backup/claude.tar.gz data/
-
-_claude_store_restore:
-	docker run --rm --volumes-from claude_store \
-		-u $(USER) \
-		-v "$$(pwd)/.claude/backup:/backup" \
-		alpine sh -c "cd /data && rm -rf /data && tar xzvf /backup/claude.tar.gz --strip-components 1"
+	docker volume rm -f $(CLAUDE_NAME)_data
