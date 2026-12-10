@@ -6,7 +6,7 @@ CODEX_NAME ?= codex_$(PROJECT_NAME)
 codex: _codex_volume_create agent-vpn-check ## codex
 	docker build \
 	  --build-arg UID=$(USER) \
-	  --build-arg GO_VERSION=1.27 \
+	  --build-arg GO_VERSION=$(GO_VERSION) \
 	  --build-arg WORKDIR=/app \
 	  --target cli \
 	  -t "$(CODEX_IMAGE)" .codex
