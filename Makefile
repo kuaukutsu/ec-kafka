@@ -21,11 +21,13 @@ help: ## Display this help screen
 
 -include .agents/agent.mk
 -include .claude/Makefile
+-include .claude/herdr.mk
 -include .codex/Makefile
+-include .codex/herdr.mk
 
-## App
+##@ Application
 	
-goset:
+go-set: _asdf_install
 	asdf set golang latest:$(GO_VERSION)
 
 lint: _golangci_lint_install ## golangci-lint
@@ -53,9 +55,14 @@ race:
 tests: ### run unit-test
 	- go clean -testcache
 	- go test ./internal/...
+
+## Private 
 	
 _golangci_lint_install:
 	[ -f $(GOBIN)/golangci-lint ] || GOBIN=$(GOBIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
 _gofumpt_install:
 	[ -f $(GOBIN)/gofumpt ] || GOBIN=$(GOBIN) go install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
+
+_asdf_install:
+	asdf install golang latest:$(GO_VERSION)
