@@ -1,20 +1,21 @@
 .PHONY: claude claude_backup claude_restore
 
 CLAUDE_IMAGE ?= claude-cli:$(AGENT_PROJECT_ID)
-CLAUDE_NAME ?= claude_$(PROJECT_NAME)
+CLAUDE_NAME ?= claude-$(PROJECT_NAME)
 
 ##@ CLAUDE
 
-claude: _claude_volume_create agent-vpn-check agent_secrets ## claude container
+claude: _claude_volume_create agent-vpn-check agent_secrets ## claude
 	@docker build \
 	  --build-arg UID=$(USER) \
-	  --build-arg PHP_VERSION=$(PHP_VERSION) \
+	  --build-arg GO_VERSION=$(GO_VERSION) \
 	  --build-arg WORKDIR=/app \
 	  --target agent \
 	  -t "$(CLAUDE_IMAGE)" .claude; \
 	rc=0; \
 	docker run --init --rm -it \
 	  -u "$(USER)" \
+	  --security-opt seccomp=unconfined \
 	  --network "container:$(AGENT_VPN_CONTAINER)" \
 	  --mount "type=bind,src=$(AGENT_VPN_RESOLVE_CONF),dst=/etc/resolv.conf,readonly" \
 	  --tmpfs "/home/developer/.docker:uid=$(USER),gid=$(USER),mode=0700" \
@@ -28,7 +29,9 @@ claude: _claude_volume_create agent-vpn-check agent_secrets ## claude container
 	docker image rm -f "$(CLAUDE_IMAGE)" >/dev/null 2>&1 || true; \
 	exit $$rc
 
-claude_backup: ## backup home dir
+## backup ~
+
+claude_backup:
 	mkdir -p .claude/backup
 	docker run --rm -u "$(USER)" \
 		-v "$(CLAUDE_NAME)_data:/data:ro" \
@@ -36,7 +39,7 @@ claude_backup: ## backup home dir
 		-v "$(CURDIR)/.agents/backup.sh:/backup.sh:ro" \
 		alpine sh /backup.sh /backup/claude.tar.gz /data
 
-claude_restore: ## restore home dir
+claude_restore:
 	test -f .claude/backup/claude.tar.gz
 	docker run --rm -u "$(USER)" \
 		-v "$(CLAUDE_NAME)_data:/data" \
